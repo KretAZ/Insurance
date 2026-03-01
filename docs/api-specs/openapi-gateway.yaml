@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Composable Insurance Platform – API Gateway
+  version: 1.0.0
+  description: |
+    Central API Gateway for the Insurance Platform.
+    All requests to microservices are routed through this gateway.
+
+    ## Authentication
+    Use JWT Bearer token in Authorization header.
+
+    ## Multi-tenancy
+    Pass `X-Tenant-Id` header to identify the tenant/company.
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TenantId:
+      name: X-Tenant-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Tenant identifier for multi-tenancy
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        services:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            products: ok
+            tariffs: ok
+            policies: ok
+            claims: ok
+        timestamp:
+          type: number
+
+    PaginatedResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {}
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+        pages:
+          type: integer
+
+paths:
+  /health:
+    get:
+      summary: Platform health check
+      tags: [System]
+      security: []
+      responses:
+        '200':
+          description: Platform health status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/products:
+    get:
+      summary: List products
+      tags: [Products]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: product_line
+          in: query
+          schema:
+            type: string
+            enum: [property, life, health, auto, liability, travel, group]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, active, deprecated, withdrawn]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: List of products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+
+    post:
+      summary: Create product
+      tags: [Products]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, product_line]
+              properties:
+                code:
+                  type: string
+                  example: HEALTH-PLUS
+                name:
+                  type: string
+                  example: Zdrowie Plus
+                product_line:
+                  type: string
+                  enum: [property, life, health, auto, liability, travel, group]
+                description:
+                  type: string
+                owu_version:
+                  type: string
+                owu_url:
+                  type: string
+                min_sum:
+                  type: number
+                max_sum:
+                  type: number
+                sales_channels:
+                  type: array
+                  items:
+                    type: string
+                covers:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        '201':
+          description: Product created
+
+  /api/v1/tariffs/calculate:
+    post:
+      summary: Calculate premium
+      tags: [Tariffs]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_code, sum_insured]
+              properties:
+                product_code:
+                  type: string
+                sum_insured:
+                  type: number
+                insured_age:
+                  type: integer
+                payment_freq:
+                  type: string
+                  enum: [monthly, quarterly, semi_annual, annual]
+                  default: annual
+                risk_factors:
+                  type: object
+      responses:
+        '200':
+          description: Premium calculation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gross_premium:
+                    type: number
+                  net_premium:
+                    type: number
+                  tax_amount:
+                    type: number
+                  installment:
+                    type: number
+                  payment_freq:
+                    type: string
+
+  /api/v1/claims:
+    post:
+      summary: Register claim
+      tags: [Claims]
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy_id, policy_number, product_code, claim_type, loss_date, description]
+              properties:
+                policy_id:
+                  type: string
+                  format: uuid
+                policy_number:
+                  type: string
+                product_code:
+                  type: string
+                claim_type:
+                  type: string
+                loss_date:
+                  type: string
+                  format: date
+                description:
+                  type: string
+                estimated_loss:
+                  type: number
+                is_mass_event:
+                  type: boolean
+      responses:
+        '201':
+          description: Claim registered
+
+  /api/v1/ai/chat:
+    post:
+      summary: AI customer chatbot
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                session_id:
+                  type: string
+                context:
+                  type: object
+      responses:
+        '200':
+          description: AI response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  response:
+                    type: string
+                  session_id:
+                    type: string
+                  model:
+                    type: string
